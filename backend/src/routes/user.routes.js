@@ -47,6 +47,8 @@ export const userRoutes = Router();
  */
 userRoutes.get("/me", authenticate, userController.getMe);
 userRoutes.put("/me", authenticate, validateBody(updateProfileSchema), userController.updateMe);
+/** DELETE /users/me - delete my account (refused while a trip or booking is live). */
+userRoutes.delete("/me", authenticate, userController.deleteMe);
 
 /**
  * @openapi

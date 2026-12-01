@@ -12,6 +12,11 @@ export const userController = {
     ok(res, user, "Profile updated");
   },
 
+  async deleteMe(req, res) {
+    await userService.deleteAccount(req.user.id);
+    ok(res, null, "Your account has been deleted");
+  },
+
   async setPhoto(req, res) {
     const profileImage = await toProfilePhoto(req.file.buffer);
     const user = await userRepository.update(req.user.id, { profileImage });

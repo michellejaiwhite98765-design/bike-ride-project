@@ -1,3 +1,4 @@
+import { pool } from "../config/db.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { ratingRepository } from "../repositories/rating.repository.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -5,6 +6,38 @@ import { serializeUser } from "../utils/serializers.js";
 import { normalizePhone, phoneOtpService } from "./phoneOtp.service.js";
 
 export const userService = {
+  /**
+   * Delete my account (required by the app stores). Refused while the user has a
+   * live trip or booking. Trips, bookings and ratings stay for the other people
+   * in them, so the account is anonymised and switched off rather than removed;
+   * the licence (personal data) is deleted. The number and email are freed.
+   */
+  async deleteAccount(userId) {
+    const { rows } = await pool.query(
+      `SELECT
+         (SELECT count(*)::int FROM "rides" WHERE "rider_id" = $1 AND "status" IN ('PUBLISHED', 'STARTED')) AS "trips",
+         (SELECT count(*)::int FROM "bookings" b JOIN "rides" r ON r."id" = b."ride_id"
+            WHERE b."passenger_id" = $1 AND b."booking_status" IN ('PAYMENT_PENDING', 'CONFIRMED')
+              AND r."status" IN ('PUBLISHED', 'STARTED')) AS "bookings"`,
+      [userId]
+    );
+    if (rows[0].trips) throw ApiError.conflict("Cancel or complete your published trips before deleting your account");
+    if (rows[0].bookings) throw ApiError.conflict("Cancel or finish your upcoming bookings before deleting your account");
+
+    await pool.query('DELETE FROM "driving_licences" WHERE "user_id" = $1', [userId]);
+    await userRepository.update(userId, {
+      firstName: "Deleted",
+      lastName: "user",
+      email: `deleted-${userId}@deleted.liftshare`,
+      phone: `deleted-${userId}`,
+      passwordHash: null,
+      resetToken: null,
+      profileImage: null,
+      isActive: false,
+    });
+  },
+
+
   /** Step 1 of changing the number: OTP to the user's current number. */
   async sendOwnPhoneOtp(userId) {
     const user = await userRepository.findById(userId);
